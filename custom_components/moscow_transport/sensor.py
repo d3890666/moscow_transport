@@ -127,7 +127,10 @@ class MoscowTransportSensor(CoordinatorEntity[MoscowTransportCoordinator], Senso
 
     async def async_update(self) -> None:
         """Manual update requested via homeassistant.update_entity service."""
-        await self.coordinator.async_request_refresh()
+        if getattr(self.coordinator, "eco_mode", False):
+            await self.coordinator.async_wake_up()
+        else:
+            await self.coordinator.async_request_refresh()
 
 
     @property
@@ -183,6 +186,10 @@ class MoscowTransportSensor(CoordinatorEntity[MoscowTransportCoordinator], Senso
             attrs["closest_seconds"] = closest[1]
             attrs["closest_by_telemetry"] = closest[2]
 
+        attrs["eco_mode"] = data.get("eco_mode", False)
+        attrs["eco_sleeping"] = data.get("eco_sleeping", False)
+        attrs["eco_remaining_minutes"] = data.get("eco_remaining_minutes", 0)
+
         return attrs
 
 
@@ -210,7 +217,10 @@ class MoscowTransportRouteSensor(CoordinatorEntity[MoscowTransportCoordinator], 
 
     async def async_update(self) -> None:
         """Manual update requested via homeassistant.update_entity service."""
-        await self.coordinator.async_request_refresh()
+        if getattr(self.coordinator, "eco_mode", False):
+            await self.coordinator.async_wake_up()
+        else:
+            await self.coordinator.async_request_refresh()
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -271,6 +281,9 @@ class MoscowTransportRouteSensor(CoordinatorEntity[MoscowTransportCoordinator], 
             "exact_arrival_time": exact_time,
             "next_arrivals": next_arrivals,
             "all_forecasts": forecasts,
+            "eco_mode": data.get("eco_mode", False),
+            "eco_sleeping": data.get("eco_sleeping", False),
+            "eco_remaining_minutes": data.get("eco_remaining_minutes", 0),
         }
 
 

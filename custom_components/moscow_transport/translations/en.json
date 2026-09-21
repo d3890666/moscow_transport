@@ -35,7 +35,9 @@
         "description": "Adjust tracked routes and update interval.",
         "data": {
           "routes": "Routes to track",
-          "scan_interval": "Update interval (seconds)"
+          "scan_interval": "Active update interval (seconds)",
+          "eco_mode": "Smart Sleep Mode (poll only on demand after refresh or assistant request)",
+          "eco_duration": "Stay awake duration after request (minutes)"
         }
       }
     }

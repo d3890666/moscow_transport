@@ -11,10 +11,16 @@ CONF_STOP_INPUT: Final = "stop_input"
 CONF_ROUTES: Final = "routes"
 CONF_NAME: Final = "name"
 CONF_SCAN_INTERVAL: Final = "scan_interval"
+CONF_ECO_MODE: Final = "eco_mode"
+CONF_ECO_DURATION: Final = "eco_duration"
 
 DEFAULT_NAME: Final = "Московский транспорт"
 DEFAULT_SCAN_INTERVAL: Final = 60
 MIN_SCAN_INTERVAL: Final = 15
+DEFAULT_ECO_MODE: Final = False
+DEFAULT_ECO_DURATION: Final = 10
+MIN_ECO_DURATION: Final = 1
+MAX_ECO_DURATION: Final = 60
 
 STOP_NAME: Final = "stop_name"
 ALL_ROUTES: Final = "all"

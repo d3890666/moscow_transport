@@ -51,6 +51,20 @@ class CoordinatorProcessingTest(unittest.TestCase):
         for item in data["all_arrivals"]:
             self.assertEqual(item["route"], "688")
 
+    def test_eco_mode_attributes(self):
+        entry = MockEntry("test-uuid", routes=[])
+        coord = object.__new__(MoscowTransportCoordinator)
+        coord.entry = entry
+        coord.stop_id = "test-uuid"
+        coord.eco_mode = True
+        coord.eco_sleeping = True
+        coord.eco_until = None
+
+        data = coord._process_stop_data(self.fixture)
+        self.assertTrue(data["eco_mode"])
+        self.assertTrue(data["eco_sleeping"])
+        self.assertEqual(data["eco_remaining_minutes"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

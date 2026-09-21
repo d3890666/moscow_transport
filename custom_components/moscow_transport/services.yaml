@@ -25,3 +25,27 @@ get_arrivals:
       example: "86f6869e-59dc-44a9-8575-3cee948c6f4f"
       selector:
         text:
+
+wake_up:
+  name: Разбудить опрос остановки (Эко-режим)
+  description: Активирует опрос транспорта каждую минуту на заданное количество минут (Эко-режим). Полезно для автоматизаций перед выходом из дома или по NFC-метке.
+  fields:
+    entity_id:
+      name: Сущность остановки
+      description: Сенсор остановки (например, sensor.ostanovka_9_ya_ul_sokolinoy_gory_12). Если не указан, просыпаются все настроенные остановки.
+      required: false
+      selector:
+        entity:
+          filter:
+            - integration: moscow_transport
+              domain: sensor
+    duration:
+      name: Длительность (минут)
+      description: На сколько минут включить опрос (по умолчанию используется значение из настроек интеграции).
+      required: false
+      example: 10
+      selector:
+        number:
+          min: 1
+          max: 60
+          unit_of_measurement: мин

@@ -31,9 +31,13 @@ except ImportError:
 
 from .api import CannotConnect, InvalidStopId, MoscowTransportApiClient
 from .const import (
+    CONF_ECO_DURATION,
+    CONF_ECO_MODE,
     CONF_ROUTES,
     CONF_SCAN_INTERVAL,
     CONF_STOP_ID,
+    DEFAULT_ECO_DURATION,
+    DEFAULT_ECO_MODE,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
 )
@@ -52,17 +56,46 @@ class MoscowTransportCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.session = async_get_clientsession(hass)
         self.client = MoscowTransportApiClient(self.session)
 
-        scan_interval = entry.options.get(
-            CONF_SCAN_INTERVAL,
-            entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+        self.eco_mode: bool = entry.options.get(CONF_ECO_MODE, DEFAULT_ECO_MODE)
+        self.eco_duration: int = int(
+            entry.options.get(CONF_ECO_DURATION, DEFAULT_ECO_DURATION)
+        )
+        self.scan_interval: int = int(
+            entry.options.get(
+                CONF_SCAN_INTERVAL,
+                entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+            )
+        )
+
+        self.eco_sleeping: bool = self.eco_mode
+        self.eco_until: datetime.datetime | None = None
+
+        # If eco mode is enabled, start in sleep state with no polling interval
+        initial_interval = (
+            None if self.eco_mode else timedelta(seconds=self.scan_interval)
         )
 
         super().__init__(
             hass,
             _LOGGER,
             name=f"{DOMAIN}_{self.stop_id}",
-            update_interval=timedelta(seconds=scan_interval),
+            update_interval=initial_interval,
         )
+
+    async def async_wake_up(self, duration: int | None = None) -> None:
+        """Wake up from eco sleep mode, enable minute interval and perform refresh."""
+        mins = duration if duration is not None else self.eco_duration
+        now = dt_util.utcnow() if dt_util else datetime.datetime.now(datetime.timezone.utc)
+        self.eco_until = now + timedelta(minutes=mins)
+        self.eco_sleeping = False
+        self.update_interval = timedelta(seconds=self.scan_interval)
+        _LOGGER.info(
+            "Eco mode: stop %s woken up for %s minutes",
+            self.stop_id,
+            mins,
+        )
+        await self.async_request_refresh()
+
 
     @property
     def configured_routes(self) -> list[str]:
@@ -72,7 +105,14 @@ class MoscowTransportCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
 
     async def _async_update_data(self) -> dict[str, Any]:
-        """Fetch latest transport data from API."""
+        """Fetch latest transport data from API and check eco sleep condition."""
+        if self.eco_mode and not self.eco_sleeping and self.eco_until is not None:
+            now = dt_util.utcnow() if dt_util else datetime.datetime.now(datetime.timezone.utc)
+            if now >= self.eco_until:
+                self.eco_sleeping = True
+                self.update_interval = None
+                _LOGGER.info("Eco mode: stop %s going to sleep (timer expired)", self.stop_id)
+
         try:
             stop_info = await self.client.async_get_stop_info(self.stop_id)
         except (CannotConnect, InvalidStopId) as err:
@@ -131,6 +171,16 @@ class MoscowTransportCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Sort all arrivals by arrival time in seconds
         all_arrivals.sort(key=lambda x: x["time_seconds"])
 
+        remaining_minutes = 0
+        eco_mode = getattr(self, "eco_mode", False)
+        eco_sleeping = getattr(self, "eco_sleeping", False)
+        eco_until = getattr(self, "eco_until", None)
+
+        if eco_mode and not eco_sleeping and eco_until is not None:
+            now = dt_util.utcnow() if dt_util else datetime.datetime.now(datetime.timezone.utc)
+            diff = (eco_until - now).total_seconds()
+            remaining_minutes = max(0, int(diff // 60) + 1)
+
         return {
             "stop_id": self.stop_id,
             "stop_name": stop_info.get("name", ""),
@@ -138,5 +188,9 @@ class MoscowTransportCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "routes": routes_dict,
             "routes_forecasts": routes_forecasts,
             "all_arrivals": all_arrivals,
+            "eco_mode": eco_mode,
+            "eco_sleeping": eco_sleeping,
+            "eco_remaining_minutes": remaining_minutes,
             "raw": stop_info,
         }
+

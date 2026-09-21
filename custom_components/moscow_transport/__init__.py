@@ -29,7 +29,7 @@ CARD_FILENAME = "moscow-transport-card.js"
 FRONTEND_URL = f"/moscow_transport/{CARD_FILENAME}"
 LOCAL_URL = f"/local/{CARD_FILENAME}"
 FRONTEND_PATH = os.path.join(os.path.dirname(__file__), "frontend", CARD_FILENAME)
-VERSION_TAG = "26.09.04"
+VERSION_TAG = "26.09.05"
 
 
 async def async_register_frontend(hass: HomeAssistant) -> None:
@@ -158,6 +158,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         if not selected_coordinator:
             selected_coordinator = coordinators[0]
 
+        if getattr(selected_coordinator, "eco_mode", False):
+            await selected_coordinator.async_wake_up()
+        else:
+            await selected_coordinator.async_request_refresh()
+
         data = selected_coordinator.data or {}
         stop_name = selected_coordinator.entry.data.get("name") or data.get("stop_name") or "Остановка"
         all_arrivals = data.get("all_arrivals", [])
@@ -208,25 +213,61 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             "summary": summary,
         }
 
+    async def handle_wake_up(call: Any) -> None:
+        """Handle wake_up action to temporarily resume polling for stops."""
+        target_entity = call.data.get("entity_id")
+        duration = call.data.get("duration")
+        if duration is not None:
+            try:
+                duration = int(duration)
+            except (ValueError, TypeError):
+                duration = None
+
+        coordinators: list[MoscowTransportCoordinator] = [
+            c for c in hass.data.get(DOMAIN, {}).values()
+            if isinstance(c, MoscowTransportCoordinator)
+        ]
+
+        if not coordinators:
+            return
+
+        targets = []
+        if target_entity:
+            for c in coordinators:
+                if c.stop_id in str(target_entity):
+                    targets.append(c)
+        if not targets:
+            targets = coordinators
+
+        for c in targets:
+            await c.async_wake_up(duration=duration)
+
     try:
         from homeassistant.core import SupportsResponse
         supports_resp = SupportsResponse.ONLY
     except Exception:
         supports_resp = None
 
-    if hasattr(hass, "services") and not hass.services.has_service(DOMAIN, "get_arrivals"):
-        if supports_resp:
+    if hasattr(hass, "services"):
+        if not hass.services.has_service(DOMAIN, "get_arrivals"):
+            if supports_resp:
+                hass.services.async_register(
+                    DOMAIN,
+                    "get_arrivals",
+                    handle_get_arrivals,
+                    supports_response=supports_resp,
+                )
+            else:
+                hass.services.async_register(
+                    DOMAIN,
+                    "get_arrivals",
+                    handle_get_arrivals,
+                )
+        if not hass.services.has_service(DOMAIN, "wake_up"):
             hass.services.async_register(
                 DOMAIN,
-                "get_arrivals",
-                handle_get_arrivals,
-                supports_response=supports_resp,
-            )
-        else:
-            hass.services.async_register(
-                DOMAIN,
-                "get_arrivals",
-                handle_get_arrivals,
+                "wake_up",
+                handle_wake_up,
             )
 
     return True

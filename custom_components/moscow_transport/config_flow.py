@@ -17,14 +17,20 @@ from .api import (
     MoscowTransportApiClient,
 )
 from .const import (
+    CONF_ECO_DURATION,
+    CONF_ECO_MODE,
     CONF_NAME,
     CONF_ROUTES,
     CONF_SCAN_INTERVAL,
     CONF_STOP_ID,
     CONF_STOP_INPUT,
+    DEFAULT_ECO_DURATION,
+    DEFAULT_ECO_MODE,
     DEFAULT_NAME,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    MAX_ECO_DURATION,
+    MIN_ECO_DURATION,
     MIN_SCAN_INTERVAL,
 )
 
@@ -236,6 +242,11 @@ class MoscowTransportOptionsFlowHandler(config_entries.OptionsFlow):
             CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
         )
 
+        current_eco_mode = entry.options.get(CONF_ECO_MODE, DEFAULT_ECO_MODE)
+        current_eco_duration = entry.options.get(
+            CONF_ECO_DURATION, DEFAULT_ECO_DURATION
+        )
+
         route_options = [
             selector.SelectOptionDict(value=r, label=r) for r in all_options
         ]
@@ -260,6 +271,22 @@ class MoscowTransportOptionsFlowHandler(config_entries.OptionsFlow):
                     max=600,
                     step=5,
                     unit_of_measurement="seconds",
+                    mode=selector.NumberSelectorMode.BOX,
+                )
+            ),
+            vol.Optional(
+                CONF_ECO_MODE,
+                default=current_eco_mode,
+            ): selector.BooleanSelector(),
+            vol.Optional(
+                CONF_ECO_DURATION,
+                default=current_eco_duration,
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=MIN_ECO_DURATION,
+                    max=MAX_ECO_DURATION,
+                    step=1,
+                    unit_of_measurement="minutes",
                     mode=selector.NumberSelectorMode.BOX,
                 )
             ),
