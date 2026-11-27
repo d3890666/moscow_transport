@@ -122,12 +122,61 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.data.setdefault(DOMAIN, {})
     await async_register_frontend(hass)
 
+    def _match_coordinators(
+        coordinators: list[MoscowTransportCoordinator],
+        *,
+        target_stop_id: Any = None,
+        target_entity: Any = None,
+        target_stop_name: Any = None,
+    ) -> list[MoscowTransportCoordinator]:
+        if target_stop_id:
+            sid = str(target_stop_id).strip()
+            matched = [c for c in coordinators if c.stop_id == sid]
+            if matched:
+                return matched
+
+        if target_entity:
+            ent_list = target_entity if isinstance(target_entity, (list, tuple, set)) else [target_entity]
+            matched_ids: set[str] = set()
+            matched: list[MoscowTransportCoordinator] = []
+            for ent in ent_list:
+                ent_str = str(ent or "").strip()
+                if not ent_str:
+                    continue
+                st = hass.states.get(ent_str)
+                attr_sid = str((st.attributes or {}).get("stop_id") or "").strip() if st else ""
+                for c in coordinators:
+                    if (attr_sid and c.stop_id == attr_sid) or (c.stop_id in ent_str):
+                        if c.stop_id not in matched_ids:
+                            matched_ids.add(c.stop_id)
+                            matched.append(c)
+            if matched:
+                return matched
+
+        if target_stop_name:
+            q = str(target_stop_name).strip().lower().replace("ё", "е")
+            if q:
+                matched = []
+                for c in coordinators:
+                    candidates = (
+                        str(c.entry.data.get("name") or ""),
+                        str(getattr(c.entry, "title", "") or ""),
+                        str((c.data or {}).get("stop_name") or ""),
+                    )
+                    if any(q in cand.lower().replace("ё", "е") for cand in candidates if cand):
+                        matched.append(c)
+                if matched:
+                    return matched
+
+        return []
+
     # Register LLM/Assist action: moscow_transport.get_arrivals
     async def handle_get_arrivals(call: Any) -> dict[str, Any]:
         """Handle get_arrivals action for automations and LLM agents."""
         target_entity = call.data.get("entity_id")
         target_route = call.data.get("route")
         target_stop_id = call.data.get("stop_id")
+        target_stop_name = call.data.get("stop_name")
 
         if target_route:
             target_route = str(target_route).strip()
@@ -143,20 +192,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                 "error": "Интеграция 'Московский транспорт' не настроена или нет активных остановок."
             }
 
-        selected_coordinator = None
-        if target_stop_id:
-            for c in coordinators:
-                if c.stop_id == target_stop_id:
-                    selected_coordinator = c
-                    break
-        elif target_entity:
-            for c in coordinators:
-                if c.stop_id in str(target_entity):
-                    selected_coordinator = c
-                    break
-
-        if not selected_coordinator:
-            selected_coordinator = coordinators[0]
+        matched = _match_coordinators(
+            coordinators,
+            target_stop_id=target_stop_id,
+            target_entity=target_entity,
+            target_stop_name=target_stop_name,
+        )
+        selected_coordinator = matched[0] if matched else coordinators[0]
 
         if getattr(selected_coordinator, "eco_mode", False):
             await selected_coordinator.async_wake_up()
@@ -216,6 +258,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def handle_wake_up(call: Any) -> None:
         """Handle wake_up action to temporarily resume polling for stops."""
         target_entity = call.data.get("entity_id")
+        target_stop_id = call.data.get("stop_id")
+        target_stop_name = call.data.get("stop_name")
         duration = call.data.get("duration")
         if duration is not None:
             try:
@@ -231,11 +275,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         if not coordinators:
             return
 
-        targets = []
-        if target_entity:
-            for c in coordinators:
-                if c.stop_id in str(target_entity):
-                    targets.append(c)
+        targets = _match_coordinators(
+            coordinators,
+            target_stop_id=target_stop_id,
+            target_entity=target_entity,
+            target_stop_name=target_stop_name,
+        )
         if not targets:
             targets = coordinators
 

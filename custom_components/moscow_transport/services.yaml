@@ -25,6 +25,13 @@ get_arrivals:
       example: "86f6869e-59dc-44a9-8575-3cee948c6f4f"
       selector:
         text:
+    stop_name:
+      name: Название остановки
+      description: Название или часть названия остановки (например, "Соколиной Горы", "Электрозаводская", "Семёновская").
+      required: false
+      example: "Соколиной Горы"
+      selector:
+        text:
 
 wake_up:
   name: Разбудить опрос остановки (Эко-режим)
@@ -39,6 +46,18 @@ wake_up:
           filter:
             - integration: moscow_transport
               domain: sensor
+    stop_id:
+      name: ID остановки
+      description: UUID остановки.
+      required: false
+      selector:
+        text:
+    stop_name:
+      name: Название остановки
+      description: Название или часть названия остановки.
+      required: false
+      selector:
+        text:
     duration:
       name: Длительность (минут)
       description: На сколько минут включить опрос (по умолчанию используется значение из настроек интеграции).
